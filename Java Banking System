@@ -1,0 +1,133 @@
+import java.util.*;
+import java.sql.*;
+
+class Bank {
+    static Connection con;
+    static Scanner sc = new Scanner(System.in);
+
+    static {
+        try {
+            Class.forName("com.mysql.cj.jdbc.Driver");
+            con = DriverManager.getConnection("jdbc:mysql://localhost/bank?user=root&password=shruti");
+        } catch (Exception e) { System.out.println(e); }
+    }
+
+    static String genAcno() {
+        return "HDFC" + new Random().nextInt(10000);
+    }
+
+    static void openAccount() {
+        String acno = genAcno();
+        System.out.println("Account no: " + acno);
+        System.out.print("Name: "); String cname = sc.next();
+        System.out.print("Type: "); String actype = sc.next();
+        System.out.print("Balance: "); int bal = sc.nextInt();
+
+        try {
+            PreparedStatement ps = con.prepareStatement("insert into customer values(?,?,?,?)");
+            ps.setString(1, acno); ps.setString(2, cname); ps.setString(3, actype); ps.setInt(4, bal);
+            System.out.println(ps.executeUpdate() == 1 ? "Record added" : "Failed");
+        } catch (Exception e) { System.out.println(e); }
+    }
+
+    static boolean exists(String acno) {
+        try {
+            PreparedStatement ps = con.prepareStatement("select accno from customer where accno=?");
+            ps.setString(1, acno);
+            return ps.executeQuery().next();
+        } catch (Exception e) { return false; }
+    }
+
+    static int balance(String acno) {
+        try {
+            PreparedStatement ps = con.prepareStatement("select balance from customer where accno=?");
+            ps.setString(1, acno);
+            ResultSet rs = ps.executeQuery();
+            return rs.next() ? rs.getInt(1) : -1;
+        } catch (Exception e) { return -1; }
+    }
+
+    static void deposit() {
+        System.out.print("Account: "); String acno = sc.next();
+        if (!exists(acno)) { System.out.println("Not found"); return; }
+        System.out.print("Amount: "); int amt = sc.nextInt();
+        try {
+            PreparedStatement ps = con.prepareStatement("update customer set balance=balance+? where accno=?");
+            ps.setInt(1, amt); ps.setString(2, acno);
+            System.out.println(ps.executeUpdate() == 1 ? "Deposited" : "Failed");
+        } catch (Exception e) { System.out.println(e); }
+    }
+
+    static void withdraw() {
+        System.out.print("Account: "); String acno = sc.next();
+        if (!exists(acno)) return;
+        System.out.print("Amount: "); int amt = sc.nextInt();
+        if (balance(acno) < amt) { System.out.println("Insufficient funds"); return; }
+        try {
+            PreparedStatement ps = con.prepareStatement("update customer set balance=balance-? where accno=?");
+            ps.setInt(1, amt); ps.setString(2, acno);
+            System.out.println(ps.executeUpdate() == 1 ? "Withdrawn" : "Failed");
+        } catch (Exception e) { System.out.println(e); }
+    }
+
+    static void enquiry() {
+        System.out.print("Account: "); String acno = sc.next();
+        try {
+            PreparedStatement ps = con.prepareStatement("select * from customer where accno=?");
+            ps.setString(1, acno);
+            ResultSet rs = ps.executeQuery();
+            if (rs.next()) System.out.println(rs.getString(1) + " | " + rs.getString(2) + " | " + rs.getString(3) + " | " + rs.getInt(4));
+            else System.out.println("No record");
+        } catch (Exception e) { System.out.println(e); }
+    }
+
+    static void showAll() {
+        try {
+            ResultSet rs = con.prepareStatement("select * from customer").executeQuery();
+            while (rs.next()) System.out.println(rs.getString(1) + " | " + rs.getString(2) + " | " + rs.getString(3) + " | " + rs.getInt(4));
+        } catch (Exception e) { System.out.println(e); }
+    }
+
+    static void close() {
+        System.out.print("Account: "); String acno = sc.next();
+        try {
+            PreparedStatement ps = con.prepareStatement("delete from customer where accno=?");
+            ps.setString(1, acno);
+            System.out.println(ps.executeUpdate() == 1 ? "Closed" : "Failed");
+        } catch (Exception e) { System.out.println(e); }
+    }
+
+    static void transfer() {
+        System.out.print("Sender: "); String s = sc.next();
+        System.out.print("Receiver: "); String r = sc.next();
+        System.out.print("Amount: "); int amt = sc.nextInt();
+        if (!exists(s) || !exists(r) || balance(s) < amt) { System.out.println("Invalid"); return; }
+        try {
+            con.setAutoCommit(false);
+            PreparedStatement ps1 = con.prepareStatement("update customer set balance=balance-? where accno=?");
+            ps1.setInt(1, amt); ps1.setString(2, s);
+            PreparedStatement ps2 = con.prepareStatement("update customer set balance=balance+? where accno=?");
+            ps2.setInt(1, amt); ps2.setString(2, r);
+            if (ps1.executeUpdate() == 1 && ps2.executeUpdate() == 1) { con.commit(); System.out.println("Transferred"); }
+            else { con.rollback(); System.out.println("Failed"); }
+        } catch (Exception e) { System.out.println(e); }
+    }
+
+    public static void main(String[] args) {
+        while (true) {
+            System.out.println("1.Open 2.Deposit 3.Withdraw 4.Enquiry 5.ShowAll 6.Close 7.Transfer 8.Exit");
+            switch (sc.nextInt()) {
+                case 1: openAccount(); break;
+                case 2: deposit(); break;
+                case 3: withdraw(); break;
+                case 4: enquiry(); break;
+                case 5: showAll(); break;
+                case 6: close(); break;
+                case 7: transfer(); break;
+                case 8: System.exit(0);
+            }
+        }
+    }
+}
+
+                     
